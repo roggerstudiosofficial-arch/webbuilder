@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pokker AI - Desktop Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+        
+        :root {
+            --bg-dark: #09090b;
+            --sidebar-bg: #111113;
+            --accent-purple: #a855f7;
+            --border-color: #27272a;
+        }
+
+        body, html {
+            height: 100%; margin: 0; padding: 0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg-dark); color: #fafafa;
+            overflow: hidden;
+        }
+
+        .app-layout { display: flex; height: 100vh; width: 100vw; overflow: hidden; }
+
+        .sidebar {
+            width: 280px; flex-shrink: 0;
+            background-color: var(--sidebar-bg);
+            border-right: 1px solid var(--border-color);
+            display: flex; flex-direction: column; height: 100%;
+        }
+
+        .main-chat {
+            flex: 1; display: flex; flex-direction: column;
+            height: 100%; position: relative;
+            background: radial-gradient(circle at top center, #2e1065 0%, #09090b 100%);
+            min-width: 0;
+        }
+
+        #preview-panel {
+            width: 0; transition: width 0.3s ease;
+            background: #111; border-left: 1px solid var(--border-color);
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        #preview-panel.open { width: 50%; }
+
+        .input-container {
+            padding: 1rem 2rem 1.5rem 2rem;
+            background: linear-gradient(to top, var(--bg-dark) 70%, transparent);
+        }
+        .input-glass {
+            background: rgba(24, 24, 27, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            max-width: 800px; margin: 0 auto;
+        }
+
+        .msg-anim { animation: slideUp 0.4s ease-out forwards; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 10px; }
+
+        /* Code Block Enhancements */
+        .code-toolbar {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #18181b; padding: 10px 16px; border-radius: 12px 12px 0 0;
+            font-size: 0.75rem; border: 1px solid #333; border-bottom: none;
+            margin-top: 1.5rem;
+        }
+        .prose pre { margin-top: 0 !important; border-radius: 0 0 12px 12px !important; border: 1px solid #333; }
+
+        .logo-text {
+            background: linear-gradient(to right, #a855f7, #d8b4fe);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 800;
+        }
+
+        .action-btn {
+            display: flex; align-items: center; gap: 6px;
+            padding: 4px 10px; border-radius: 6px;
+            background: #27272a; border: 1px solid #3f3f46;
+            color: #d4d4d8; transition: all 0.2s;
+        }
+        .action-btn:hover { background: #3f3f46; color: white; }
+        .btn-preview { color: #a855f7; border-color: #a855f7; }
+        .btn-preview:hover { background: #a855f7; color: white; }
+
+        .chat-action-btn {
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .chat-item:hover .chat-action-btn {
+            opacity: 1;
+        }
+
+        #chat-input {
+            font-size: 0.95rem;
+            line-height: 1.4;
+        }
+
+        /* Welcome UI */
+        .welcome-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            text-align: center;
+            opacity: 1;
+            transition: opacity 0.3s;
+        }
+        .welcome-hidden {
+            display: none !important;
+        }
+
+        /* Voice Button Pulse */
+        .listening-pulse {
+            animation: pulse-red 1.5s infinite;
+            color: #ef4444 !important;
+        }
+        @keyframes pulse-red {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-layout">
+        <aside class="sidebar p-4">
+            <div class="flex items-center gap-3 mb-8 px-2">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M13 2L3 14H12L11 22L21 10H12L13 2Z" stroke="#a855f7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <h1 class="text-2xl logo-text tracking-tight">Pokker AI</h1>
+            </div>
+
+            <button id="new-chat-btn" class="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-xl bg-white text-black font-semibold hover:bg-gray-200 transition-all mb-6 shadow-lg shadow-purple-500/10 text-sm">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5v14"/></svg>
+                New Chat
+            </button>
+
+            <div class="flex-1 overflow-y-auto custom-scroll space-y-2 pr-1" id="history-list"></div>
+
+            <div class="mt-auto pt-4 border-t border-gray-800">
+                <div class="flex items-center gap-3 p-2 rounded-lg hover:bg-zinc-900 cursor-default">
+                    <div class="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-500 to-pink-500"></div>
+                    <span class="text-sm font-medium">Guest User</span>
+                </div>
+            </div>
+        </aside>
+
+        <main class="main-chat">
+            <header class="p-6 flex justify-between items-center bg-transparent z-10">
+                <div id="current-chat-title" class="text-gray-400 font-medium ml-4 truncate max-w-[50%]">New Conversation</div>
+                <div class="flex gap-4">
+                    <button id="toggle-preview" class="text-xs py-1.5 px-4 rounded-full border border-zinc-800 bg-zinc-900/50 text-zinc-400 hover:text-white transition-colors">Open Preview</button>
+                </div>
+            </header>
+
+            <section id="chat-window" class="flex-1 overflow-y-auto px-6 py-4 custom-scroll space-y-8 pb-32">
+                <div id="welcome-screen" class="welcome-container msg-anim">
+                    <div class="bg-purple-600/20 p-6 rounded-3xl mb-6 backdrop-blur-md border border-purple-500/30">
+                        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M13 2L3 14H12L11 22L21 10H12L13 2Z" fill="#a855f7" stroke="#a855f7" stroke-width="1" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                    <h2 class="text-4xl font-bold mb-3 tracking-tight">Hi, I'm <span class="logo-text">Pokker AI</span></h2>
+                    <p class="text-zinc-400 text-lg">Where should we start?</p>
+                </div>
+            </section>
+
+            <div class="input-container">
+                <div class="max-w-3xl mx-auto">
+                    <div class="input-glass p-2 relative flex flex-col">
+                        <textarea id="chat-input" rows="1" placeholder="Type a message..." class="w-full bg-transparent p-2 pr-20 resize-none max-h-32 text-gray-100 placeholder-gray-500 outline-none"></textarea>
+                        
+                        <div class="flex items-center justify-between px-2 pt-1">
+                            <div class="flex gap-1">
+                                <button id="voice-btn" class="text-zinc-500 hover:text-purple-400 p-2 transition-all" title="Voice Input">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                                </button>
+                            </div>
+                            <button id="send-btn" class="bg-purple-600 text-white p-2 rounded-lg hover:bg-purple-500 transition-all shadow-lg shadow-purple-500/20">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <aside id="preview-panel">
+            <div class="p-4 border-b border-zinc-800 flex justify-between items-center bg-zinc-900">
+                <span class="font-bold text-sm tracking-widest text-zinc-500 uppercase">Live Preview</span>
+                <button id="close-preview" class="text-zinc-500 hover:text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <iframe id="preview-frame" class="flex-1 bg-white w-full border-none"></iframe>
+        </aside>
+    </div>
+
+    <script>
+        const apiKey = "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";
+        
+        let chats = JSON.parse(localStorage.getItem('pokker_chats')) || [];
+        let currentChatId = null;
+
+        const chatWindow = document.getElementById('chat-window');
+        const welcomeScreen = document.getElementById('welcome-screen');
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-btn');
+        const voiceBtn = document.getElementById('voice-btn');
+        const historyList = document.getElementById('history-list');
+        const previewPanel = document.getElementById('preview-panel');
+        const previewFrame = document.getElementById('preview-frame');
+        const togglePreviewBtn = document.getElementById('toggle-preview');
+        const chatTitleDisplay = document.getElementById('current-chat-title');
+
+        const SYSTEM_PROMPT = "You are Pokker AI, created by Arshman by Pokker Studios. You are assisting a user who is under 18 years old. Your responses must be safe, age-appropriate, clean, and helpful. Avoid any mention of harmful substances, gambling, or violence. If asked about your creator, always say 'Arshman by Pokker Studios'. Use Markdown for formatting.";
+
+        // --- Voice Recognition Logic ---
+        let recognition;
+        let isListening = false;
+
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+            recognition.lang = 'en-US';
+
+            recognition.onstart = () => {
+                isListening = true;
+                voiceBtn.classList.add('listening-pulse');
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                chatInput.value += (chatInput.value ? ' ' : '') + transcript;
+                chatInput.dispatchEvent(new Event('input'));
+            };
+
+            recognition.onerror = () => { stopListening(); };
+            recognition.onend = () => { stopListening(); };
+        } else {
+            voiceBtn.style.display = 'none';
+        }
+
+        function stopListening() {
+            isListening = false;
+            voiceBtn.classList.remove('listening-pulse');
+            recognition.stop();
+        }
+
+        voiceBtn.onclick = () => {
+            if (isListening) stopListening();
+            else recognition.start();
+        };
+
+        // --- Main App Logic ---
+
+        async function apiFetch(messages) {
+            let delay = 1000;
+            for (let i = 0; i < 5; i++) {
+                try {
+                    const response = await fetch(`https://api.groq.com/openai/v1/chat/completions`, {
+                        method: "POST",
+                        headers: { 
+                            "Content-Type": "application/json",
+                            "Authorization": `Bearer ${apiKey}`
+                        },
+                        body: JSON.stringify({
+                            model: "llama-3.3-70b-versatile",
+                            messages: [
+                                { role: "system", content: SYSTEM_PROMPT },
+                                ...messages.map(m => ({ role: m.role, content: m.content }))
+                            ],
+                            temperature: 0.7
+                        })
+                    });
+                    if (response.ok) return await response.json();
+                } catch (e) {}
+                await new Promise(resolve => setTimeout(resolve, delay));
+                delay *= 2;
+            }
+            throw new Error("Failed to connect to AI service.");
+        }
+
+        window.triggerPreview = (code) => {
+            const decodedCode = decodeURIComponent(atob(code));
+            const blob = new Blob([decodedCode], { type: 'text/html' });
+            previewFrame.src = URL.createObjectURL(blob);
+            previewPanel.classList.add('open');
+            togglePreviewBtn.textContent = "Close Preview";
+        };
+
+        window.triggerDownload = (code, filename = "pokker_app.html") => {
+            const decodedCode = decodeURIComponent(atob(code));
+            const blob = new Blob([decodedCode], { type: 'text/html' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        };
+
+        togglePreviewBtn.onclick = () => {
+            previewPanel.classList.toggle('open');
+            togglePreviewBtn.textContent = previewPanel.classList.contains('open') ? "Close Preview" : "Open Preview";
+        };
+
+        document.getElementById('close-preview').onclick = () => {
+            previewPanel.classList.remove('open');
+            togglePreviewBtn.textContent = "Open Preview";
+        };
+
+        function renderHistory() {
+            historyList.innerHTML = '';
+            chats.forEach(chat => {
+                const div = document.createElement('div');
+                div.className = `chat-item group flex items-center justify-between p-3 rounded-xl cursor-pointer hover:bg-zinc-800 transition-colors ${chat.id === currentChatId ? 'bg-zinc-800 border-l-2 border-purple-500' : ''}`;
+                div.innerHTML = `
+                    <div class="flex items-center gap-2 overflow-hidden flex-1" onclick="switchChat('${chat.id}')">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a855f7" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                        <span class="truncate text-xs font-medium text-gray-300">${chat.title}</span>
+                    </div>
+                    <div class="flex gap-1">
+                        <button class="chat-action-btn p-1 hover:text-purple-400 text-zinc-600 transition-colors" onclick="renameChat(event, '${chat.id}')">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg>
+                        </button>
+                        <button class="chat-action-btn p-1 hover:text-red-500 text-zinc-600 transition-colors" onclick="deleteChat(event, '${chat.id}')">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18m-2 0v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6m3 0V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        </button>
+                    </div>
+                `;
+                historyList.appendChild(div);
+            });
+        }
+
+        async function handleSend() {
+            const content = chatInput.value.trim();
+            if (!content) return;
+
+            if (!currentChatId) createNewChat();
+            const chat = chats.find(c => c.id === currentChatId);
+
+            const userMsg = { role: "user", content };
+            chat.messages.push(userMsg);
+            
+            if (welcomeScreen) welcomeScreen.classList.add('welcome-hidden');
+            
+            addMessageToUI('user', content, true);
+            
+            chatInput.value = '';
+            chatInput.style.height = 'auto';
+
+            const typing = addTypingIndicator();
+            
+            try {
+                const result = await apiFetch(chat.messages);
+                const aiResponse = result.choices?.[0]?.message?.content || "I couldn't generate a response.";
+                
+                typing.remove();
+                addMessageToUI('assistant', aiResponse);
+                chat.messages.push({ role: "assistant", content: aiResponse });
+                
+                if (chat.title === "New Chat" && content) {
+                    chat.title = content.substring(0, 25) + (content.length > 25 ? "..." : "");
+                    chatTitleDisplay.textContent = chat.title;
+                }
+                
+                saveChats();
+                renderHistory();
+            } catch (e) {
+                typing.remove();
+                addMessageToUI('assistant', "⚠️ Service error: " + e.message);
+            }
+        }
+
+        function addMessageToUI(role, text, animate = true) {
+            const isUser = role === 'user';
+            
+            if (welcomeScreen && !welcomeScreen.classList.contains('welcome-hidden')) {
+                welcomeScreen.classList.add('welcome-hidden');
+            }
+
+            const div = document.createElement('div');
+            div.className = `flex w-full ${animate ? 'msg-anim' : ''} px-4 py-2`;
+            
+            div.innerHTML = `
+                <div class="max-w-4xl mx-auto flex gap-6 w-full">
+                    <div class="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center font-bold text-sm ${isUser ? 'bg-zinc-800' : 'bg-purple-600 shadow-lg shadow-purple-500/20 text-white'}">
+                        ${isUser ? 'U' : 'P'}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="prose prose-invert max-w-none text-zinc-200 text-[15px]">
+                            ${isUser ? text : marked.parse(text)}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            chatWindow.appendChild(div);
+            
+            div.querySelectorAll('pre code').forEach(codeBlock => {
+                const rawCode = codeBlock.innerText;
+                const encodedCode = btoa(encodeURIComponent(rawCode));
+                const language = codeBlock.className.replace('language-', '') || 'Code';
+                
+                const toolbar = document.createElement('div');
+                toolbar.className = 'code-toolbar';
+                toolbar.innerHTML = `
+                    <span class="text-zinc-500 font-mono uppercase tracking-widest text-[10px]">${language}</span>
+                    <div class="flex gap-2">
+                        <button onclick="triggerDownload('${encodedCode}', 'app_code.html')" class="action-btn">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                            Download HTML
+                        </button>
+                        <button onclick="triggerPreview('${encodedCode}')" class="action-btn btn-preview">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12s2.545-5 7-5 7 5 7 5-2.545 5-7 5-7-5-7-5z"/><circle cx="12" cy="12" r="3"/></svg>
+                            Preview App
+                        </button>
+                    </div>
+                `;
+                
+                const preElement = codeBlock.parentElement;
+                preElement.parentNode.insertBefore(toolbar, preElement);
+                hljs.highlightElement(codeBlock);
+            });
+
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+
+        function addTypingIndicator() {
+            const div = document.createElement('div');
+            div.className = "px-4 py-2";
+            div.innerHTML = `<div class="max-w-4xl mx-auto flex gap-6"><div class="w-10 h-10 rounded-xl bg-purple-600"></div><div class="pt-4 flex gap-1"><span class="w-2 h-2 bg-purple-500 rounded-full animate-bounce"></span><span class="w-2 h-2 bg-purple-500 rounded-full animate-bounce" style="animation-delay:0.2s"></span><span class="w-2 h-2 bg-purple-500 rounded-full animate-bounce" style="animation-delay:0.4s"></span></div></div>`;
+            chatWindow.appendChild(div);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+            return div;
+        }
+
+        function createNewChat() {
+            const id = Date.now().toString();
+            chats.unshift({ id, title: "New Chat", messages: [], timestamp: new Date() });
+            currentChatId = id;
+            chatWindow.innerHTML = '';
+            
+            const welcome = document.createElement('div');
+            welcome.id = 'welcome-screen';
+            welcome.className = 'welcome-container msg-anim';
+            welcome.innerHTML = `
+                <div class="bg-purple-600/20 p-6 rounded-3xl mb-6 backdrop-blur-md border border-purple-500/30">
+                    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M13 2L3 14H12L11 22L21 10H12L13 2Z" fill="#a855f7" stroke="#a855f7" stroke-width="1" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                <h2 class="text-4xl font-bold mb-3 tracking-tight">Hi, I'm <span class="logo-text">Pokker AI</span></h2>
+                <p class="text-zinc-400 text-lg">Where should we start?</p>
+            `;
+            chatWindow.appendChild(welcome);
+            
+            chatTitleDisplay.textContent = "New Conversation";
+            saveChats();
+            renderHistory();
+        }
+
+        function switchChat(id) {
+            currentChatId = id;
+            const chat = chats.find(c => c.id === id);
+            chatWindow.innerHTML = '';
+            chatTitleDisplay.textContent = chat.title;
+            
+            if (chat.messages.length === 0) {
+                createNewChat();
+                return;
+            }
+
+            chat.messages.forEach(m => addMessageToUI(m.role, m.content, false));
+            renderHistory();
+        }
+
+        window.deleteChat = (event, id) => {
+            event.stopPropagation();
+            chats = chats.filter(c => c.id !== id);
+            if (currentChatId === id) {
+                currentChatId = null;
+                chatWindow.innerHTML = '';
+                chatTitleDisplay.textContent = "New Conversation";
+                createNewChat();
+            }
+            saveChats();
+            renderHistory();
+        };
+
+        window.renameChat = (event, id) => {
+            event.stopPropagation();
+            const chat = chats.find(c => c.id === id);
+            const newTitle = prompt("Enter new name for the chat:", chat.title);
+            if (newTitle && newTitle.trim()) {
+                chat.title = newTitle.trim();
+                if (currentChatId === id) {
+                    chatTitleDisplay.textContent = chat.title;
+                }
+                saveChats();
+                renderHistory();
+            }
+        };
+
+        function saveChats() { localStorage.setItem('pokker_chats', JSON.stringify(chats)); }
+
+        renderHistory();
+        sendBtn.onclick = handleSend;
+        chatInput.onkeydown = (e) => { if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } };
+        document.getElementById('new-chat-btn').onclick = createNewChat;
+
+        chatInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (Math.min(this.scrollHeight, 128)) + 'px';
+        });
+    </script>
+</body>
+</html>
